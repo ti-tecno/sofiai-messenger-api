@@ -26,8 +26,17 @@ app.get('/health', async (_req, res) => {
   }
 });
 
+// La administración (consola en /admin y rutas /v1/admin/*) solo se atiende desde el propio
+// servidor: se entra por túnel SSH (ver README). El resto de la API sigue pública porque las
+// apps cliente y Meta llegan por internet. ADMIN_REMOTE=1 la reabre (no recomendado).
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+export function soloDesdeElServidor(req, res, next) {
+  if (process.env.ADMIN_REMOTE === '1' || LOOPBACK.has(req.socket.remoteAddress)) return next();
+  res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Ruta no encontrada' } });
+}
+app.use(['/admin', '/v1/admin'], soloDesdeElServidor);
+
 // Backoffice: página estática en /admin y sus datos en /v1/admin/console (llave ADMIN_API_KEY).
-// Pensado para entrar por túnel SSH (HOST=127.0.0.1); ver README.
 const adminDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'admin');
 app.use('/admin', (_req, res, next) => {
   res.set({
